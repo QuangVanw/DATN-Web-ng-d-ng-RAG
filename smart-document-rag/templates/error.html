@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Yêu cầu chưa hoàn tất{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Yêu cầu chưa hoàn tất</h1>
+  <p class="alert alert-danger" role="alert">{{ message }}</p>
+  <a class="btn btn-primary" href="{{ url_for('index' if g.account else 'login') }}">
+    {{ 'Về tổng quan' if g.account else 'Về trang đăng nhập' }}
+  </a>
+</section>
+{% endblock %}

@@ -1,0 +1,4 @@
+{% macro file_icon_url(kind) -%}
+  {%- set name = (kind or '') | lower -%}
+  {{- asset_url('icons/file-types/' ~ (name if name in ['pdf', 'docx', 'txt'] else 'default') ~ '.svg') -}}
+{%- endmacro %}

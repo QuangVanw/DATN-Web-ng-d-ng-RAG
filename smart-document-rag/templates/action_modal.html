@@ -1,0 +1,23 @@
+{% macro action_modal(title, question, confirm_label, pending_label) %}
+<dialog class="action-modal" data-action-modal aria-labelledby="action-title" aria-describedby="action-question">
+  <form method="dialog" class="action-modal__body" data-action-controls>
+    <button class="btn-close action-modal__close" type="button" aria-label="Đóng hộp thoại" data-cancel-action></button>
+    <span class="action-modal__icon" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/>
+      </svg>
+    </span>
+    <h2 id="action-title" class="h5">{{ title }}</h2>
+    <p id="action-question">{{ question }}</p>
+    {{ caller() }}
+    <div class="action-modal__actions">
+      <button class="btn btn-outline-secondary" type="button" data-cancel-action autofocus>Hủy bỏ</button>
+      <button class="btn btn-danger" type="submit" data-submit-action>
+        <span class="spinner-border spinner-border-sm" aria-hidden="true" data-action-spinner hidden></span>
+        <span data-action-label>{{ confirm_label }}</span>
+      </button>
+    </div>
+    <span class="visually-hidden" role="status" data-action-status data-pending-label="{{ pending_label }}"></span>
+  </form>
+</dialog>
+{% endmacro %}

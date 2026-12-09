@@ -1,3 +1,4 @@
+{% from "toast.html" import toast %}
 <!doctype html>
 <html lang="vi">
 <head>
@@ -8,6 +9,7 @@
         integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
   <link rel="stylesheet" href="{{ asset_url('css/style.css') }}">
   {% if not g.account or g.account.role == 'user' %}<link rel="stylesheet" href="{{ asset_url('css/personal.css') }}">{% endif %}
+  {% block page_styles %}{% endblock %}
   <script src="{{ asset_url('js/main.js') }}" defer></script>
 </head>
 <body>
@@ -50,9 +52,19 @@
 {% else %}
   <main class="auth-shell auth-shell-wide" id="main-content">
 {% endif %}
-    {% for category, message in get_flashed_messages(with_categories=true) %}
+    {% set messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages if category not in ['document-deleted', 'document-delete-error'] %}
     <p class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
     {% endfor %}
+    {% set document_notices = messages | selectattr('0', 'in', ['document-deleted', 'document-delete-error']) | list %}
+    {% if document_notices %}
+    <div class="sd-toast-stack">
+      {% for category, message in document_notices %}
+      {% set failed = category == 'document-delete-error' %}
+      {{ toast('Xóa tài liệu thất bại' if failed else 'Xóa tài liệu thành công', message, failed) }}
+      {% endfor %}
+    </div>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 {% if g.account %}</div>{% endif %}

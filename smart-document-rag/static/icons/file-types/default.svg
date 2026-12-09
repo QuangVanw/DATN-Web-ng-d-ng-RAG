@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Tệp" color="#17665f">
+  <rect width="48" height="48" rx="11" fill="#e7f4f2"/>
+  <path d="M11 7h17l9 9v25H11z" fill="white" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M28 7v9h9" fill="#e7f4f2" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M19 25h10m-10 5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+</svg>

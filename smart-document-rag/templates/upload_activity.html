@@ -1,0 +1,100 @@
+{% from "toast.html" import toast %}
+{% from "file_icon.html" import file_icon_url with context %}
+{% set total = results | length %}
+{% set saved = results | selectattr('id', 'defined') | list | length %}
+{% set failed = total - saved %}
+{% set percent = (saved * 100 / total) | round | int %}
+{% set state = 'success' if not failed else ('partial' if saved else 'error') %}
+{% set title = {
+  'success': 'Tải lên hoàn tất',
+  'partial': 'Tải lên hoàn tất với lỗi',
+  'error': 'Tải lên thất bại'
+}[state] %}
+{% set summary = 'Đã lưu ' ~ saved ~ '/' ~ total ~ ' tài liệu' %}
+
+<section class="sd-upload-result sd-upload-result--{{ state }}" aria-labelledby="upload-activity-title" data-upload-activity>
+  <header class="sd-upload-header">
+    <div class="sd-upload-heading">
+      <span class="sd-upload-status-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          {% if state == 'success' %}
+          <path class="sd-upload-success-icon" pathLength="1" d="m5 12 4 4L19 6"/>
+          {% elif state == 'partial' %}
+          <path d="M12 4 3 20h18L12 4Zm0 6v4m0 3h.01"/>
+          {% else %}
+          <circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3h.01"/>
+          {% endif %}
+        </svg>
+      </span>
+      <div class="sd-upload-heading-copy">
+        <h2 id="upload-activity-title">{{ title }}</h2>
+        <p>{{ summary }}</p>
+      </div>
+      <div class="sd-upload-percentage" aria-hidden="true">
+        <strong>{{ percent }}%</strong>
+        <span>Đã lưu</span>
+      </div>
+    </div>
+    <div class="sd-upload-progress" role="progressbar" aria-label="Tỷ lệ tài liệu đã lưu"
+         aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="{{ summary }}">
+      {% if saved %}<span class="sd-upload-fill" style="--upload-saved: {{ percent }}%"></span>{% endif %}
+    </div>
+  </header>
+
+  <div class="sd-upload-details" id="upload-activity-details" data-upload-details>
+    <div class="sd-upload-clip">
+      <ul class="sd-upload-file-list" role="list">
+        {% for result in results %}
+        {% set stored = result.id is defined %}
+        {% set kind = result.file_type | lower %}
+        {% set known_kind = kind in ['pdf', 'docx', 'txt'] %}
+        <li class="sd-upload-file-card" style="--upload-delay: {{ loop.index0 * 80 }}ms">
+          <img class="sd-upload-file-icon" src="{{ file_icon_url(kind) }}" width="42" height="42" alt="{{ result.file_type if known_kind else '' }}">
+          <div class="sd-upload-file-copy">
+            {% if stored %}
+            <a class="sd-upload-filename" href="{{ url_for('document_detail', document_id=result.id) }}">{{ result.filename }}</a>
+            {% else %}
+            <strong class="sd-upload-filename">{{ result.filename }}</strong>
+            {% endif %}
+            {% if result.size is not none %}<span class="sd-upload-file-meta">{{ result.size | filesizeformat(true) }}</span>{% endif %}
+            {% if result.error %}<p class="sd-upload-reason">{{ result.error }}</p>{% endif %}
+          </div>
+          <div class="sd-upload-file-actions">
+            <span class="sd-upload-badge sd-upload-badge--{{ 'saved' if stored else 'error' }}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                {% if stored %}
+                <path class="sd-upload-success-icon" pathLength="1" d="m5 12 4 4L19 6"/>
+                {% else %}
+                <circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3h.01"/>
+                {% endif %}
+              </svg>
+              {{ 'Đã lưu' if stored else 'Lỗi' }}
+            </span>
+            {% if stored %}
+            <a class="btn sd-upload-view" href="{{ url_for('document_detail', document_id=result.id) }}"
+               aria-label="Xem tài liệu {{ result.filename }}">Xem tài liệu</a>
+            {% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <footer class="sd-upload-footer">
+    <p>Đã xử lý {{ total }} tệp{% if failed %} · {{ failed }} tệp gặp lỗi{% endif %}</p>
+    <div class="sd-upload-controls" data-upload-controls hidden>
+      <button type="button" aria-controls="upload-activity-details" aria-expanded="true" data-upload-toggle>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+        <span>Thu gọn</span>
+      </button>
+      <button type="button" data-upload-close>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        Đóng kết quả
+      </button>
+    </div>
+  </footer>
+</section>
+<div class="sd-toast-stack">
+  {{ toast(title, summary ~ '.', failed > 0) }}
+</div>

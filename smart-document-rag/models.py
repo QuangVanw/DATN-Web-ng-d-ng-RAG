@@ -93,12 +93,31 @@ def create_document(filename, file_type, size_bytes, content, account):
 
 def delete_document(document_id, account):
     scope, params = _document_scope(account)
-    with connection().cursor() as cursor:
-        return cursor.execute(
-            f"DELETE d FROM documents AS d WHERE d.id = %s AND {scope}",
-            (document_id, *params),
-        ) == 1
+    db = connection()
+    db.begin()
+    try:
+        with db.cursor() as cursor:
+            cursor.execute(
+                f"SELECT d.filename FROM documents AS d WHERE d.id = %s AND {scope} FOR UPDATE",
+                (document_id, *params),
+            )
+            document = cursor.fetchone()
+            if document is None:
+                db.rollback()
+                return None
 
+            deleted = cursor.execute(
+                f"DELETE d FROM documents AS d WHERE d.id = %s AND {scope}",
+                (document_id, *params),
+            )
+            if deleted != 1:
+                db.rollback()
+                return None
+        db.commit()
+    except pymysql.MySQLError:
+        db.rollback()
+        raise
+    return document["filename"]
 
 
 def search_documents(keyword, account):

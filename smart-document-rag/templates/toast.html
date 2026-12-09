@@ -1,0 +1,11 @@
+{% macro toast(title, message, error=false) %}
+<div class="sd-toast{% if error %} sd-toast--error{% endif %}" data-toast>
+  <span class="sd-toast__icon" aria-hidden="true">{{ '!' if error else '✓' }}</span>
+  <div class="sd-toast__content" role="{{ 'alert' if error else 'status' }}">
+    <strong>{{ title }}</strong>
+    <p>{{ message }}</p>
+  </div>
+  <button class="btn-close" type="button" aria-label="Đóng thông báo" data-toast-close hidden></button>
+  <span class="sd-toast__progress" aria-hidden="true"></span>
+</div>
+{% endmacro %}

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import click
 from flask import (
-    Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for,
+    Flask, abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for,
 )
 from pymysql.err import IntegrityError, MySQLError
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -106,6 +106,15 @@ def create_app(test_config=None):
         session.clear()
 
 
+    def document_delete_response(message, status=200, *, removed=False):
+        error = status != 200
+        if request.accept_mimetypes.best == "application/json":
+            title = "Xóa tài liệu thất bại" if error else "Xóa tài liệu thành công"
+            toast = app.jinja_env.get_template("toast.html").module.toast
+            return jsonify(removed=removed, toast=str(toast(title, message, error))), status
+        flash(message, "document-delete-error" if error else "document-deleted")
+        return redirect(url_for("documents"), code=303)
+
     @app.before_request
     def verify_form_token():
         if request.endpoint == "upload_document":
@@ -116,13 +125,32 @@ def create_app(test_config=None):
             expected = session.get("csrf_token")
             token = request.form.get("csrf_token", "")
             if not expected or not hmac.compare_digest(expected.encode(), token.encode()):
+                if request.endpoint == "delete_document":
+                    return document_delete_response(
+                        "Phiên biểu mẫu đã hết hạn. Hãy mở lại tài liệu và thử lại.", 400,
+                    )
                 abort(400, "Biểu mẫu đã hết hạn hoặc không hợp lệ. Hãy tải lại trang.")
+
+    @app.errorhandler(400)
+    @app.errorhandler(403)
+    @app.errorhandler(404)
+    def show_http_error(error):
+        messages = {
+            400: "Yêu cầu không hợp lệ. Hãy mở lại trang vừa sử dụng rồi thử lại.",
+            403: "Tài khoản của bạn không có quyền mở trang này.",
+            404: "Không tìm thấy trang hoặc tài liệu bạn yêu cầu.",
+        }
+        return render_template("error.html", message=messages[error.code]), error.code
 
     @app.errorhandler(413)
     def upload_too_large(_error):
+        if request.endpoint != "upload_document":
+            return render_template(
+                "error.html", message="Biểu mẫu quá lớn. Hãy giảm lượng dữ liệu rồi thử lại.",
+            ), 413
         if not g.account:
             return redirect(url_for("login"))
-        flash("Yêu cầu tải lên vượt quá giới hạn dung lượng.", "error")
+        flash("Lượt tải lên vượt giới hạn. Hãy giảm số lượng hoặc dung lượng tệp rồi thử lại.", "error")
         return render_template("documents.html", documents=models.list_documents(g.account)), 413
 
     @app.route("/login", methods=["GET", "POST"])
@@ -257,12 +285,13 @@ def create_app(test_config=None):
 
     def store_document(document):
         filename, file_type, size, content, data, pages = document
+        chunks = list(rag.make_chunks(content, pages))
         db = models.connection()
         db.begin()
         path = None
         try:
             document_id = models.create_document(filename, file_type, size, content, g.account)
-            models.insert_chunks(document_id, rag.make_chunks(content, pages))
+            models.insert_chunks(document_id, chunks)
             destination = original_path(document_id)
             destination.parent.mkdir(parents=True, exist_ok=True)
             with destination.open("xb") as original:
@@ -304,14 +333,14 @@ def create_app(test_config=None):
                     if not docx_supported:
                         raise ValueError(
                             "Cơ sở dữ liệu chưa hỗ trợ DOCX. "
-                            "Quản trị viên cần duyệt và import migration 002_allow_docx_only.sql."
+                            "Hãy liên hệ quản trị viên để cập nhật hệ thống."
                         )
                 result["id"] = store_document(document)
             except ValueError as error:
                 result["error"] = str(error)
             except (MySQLError, OSError):
                 app.logger.exception("Could not save uploaded document")
-                result["error"] = "Không lưu được tệp. Hãy kiểm tra kết nối và dung lượng lưu trữ."
+                result["error"] = "Hệ thống chưa lưu được tệp. Hãy thử lại sau."
             results.append(result)
 
         return render_template("documents.html", documents=models.list_documents(g.account), results=results)
@@ -361,13 +390,27 @@ def create_app(test_config=None):
     @app.post("/documents/<int:document_id>/delete")
     @login_required
     def delete_document(document_id):
-        if not models.delete_document(document_id, g.account):
-            abort(404)
+        try:
+            filename = models.delete_document(document_id, g.account)
+        except MySQLError:
+            app.logger.exception("Could not delete document %s", document_id)
+            return document_delete_response(
+                "Hệ thống chưa xác nhận xóa tài liệu. Hãy kiểm tra danh sách và thử lại.", 500,
+            )
+        if filename is None:
+            return document_delete_response(
+                "Tài liệu không còn tồn tại hoặc bạn không có quyền xóa.", 404,
+            )
+
         try:
             original_path(document_id).unlink(missing_ok=True)
         except OSError:
             app.logger.exception("Could not remove original document %s", document_id)
-        flash("Đã xóa tài liệu.", "success")
-        return redirect(url_for("documents"), code=303)
+            return document_delete_response(
+                f"Đã xóa tài liệu khỏi danh sách nhưng chưa dọn được tệp gốc ‘{filename}’. "
+                "Hãy liên hệ quản trị viên.",
+                500, removed=True,
+            )
+        return document_delete_response(f"Bạn đã xóa tệp ‘{filename}’.", removed=True)
 
     return app

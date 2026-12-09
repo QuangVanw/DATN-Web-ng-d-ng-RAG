@@ -138,3 +138,130 @@ h2 { font-size: 1.25rem; font-weight: 720; margin: 0 0 .85rem; letter-spacing: -
 .app-shell:not(.user-shell) .user-bubble { background: #ccfbf1; color: var(--admin-dark); }
 .app-shell:not(.user-shell) .table th,
 .app-shell:not(.user-shell) .document-text { background: #f8fafc; }
+
+.action-modal,
+.sd-toast-stack,
+.document-empty {
+  --sd-teal: #117B75;
+  --sd-danger: #b42318;
+}
+
+.action-modal {
+  width: min(29rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 0;
+  color: #172b2a;
+  background: #fff;
+  border: 1px solid #dce6e4;
+  border-radius: 16px;
+  box-shadow: 0 1rem 3rem rgb(14 42 40 / 18%);
+}
+
+.action-modal[open] { animation: action-modal-in 180ms ease-out both; }
+.action-modal[open].is-closing { animation: action-modal-out 150ms ease-in both; }
+.action-modal::backdrop {
+  background: rgb(15 23 42 / 52%);
+  backdrop-filter: blur(3px);
+}
+.action-modal[open]::backdrop { animation: action-overlay-in 180ms ease-out both; }
+.action-modal[open].is-closing::backdrop { animation: action-overlay-out 150ms ease-in both; }
+
+.action-modal__body { position: relative; padding: clamp(1rem, 5vw, 1.5rem); }
+.action-modal__close { position: absolute; inset: 1rem 1rem auto auto; }
+.action-modal__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 1rem;
+  border-radius: .75rem;
+  color: var(--sd-danger);
+  background: #feeceb;
+}
+.action-modal__file {
+  padding: .75rem 1rem;
+  border-inline-start: 3px solid var(--sd-teal);
+  border-radius: .5rem;
+  background: #eef8f6;
+  overflow-wrap: anywhere;
+}
+.action-modal__metadata { color: #456460; font-size: .875rem; }
+.action-modal__warning { margin: 1rem 0; color: var(--sd-danger); }
+.action-modal__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .625rem; }
+.action-modal__actions [data-action-spinner][hidden] { display: none; }
+.action-modal .btn:focus-visible,
+.action-modal .btn-close:focus-visible,
+.sd-toast .btn-close:focus-visible { outline: 2px solid var(--sd-teal); outline-offset: 3px; }
+.action-modal .btn:disabled { cursor: wait; }
+
+.document-empty {
+  padding: 2rem 1rem;
+  border: 1px dashed #b8dad5;
+  border-radius: .75rem;
+  background: #f2faf8;
+  text-align: center;
+}
+.document-empty a { color: var(--sd-teal); }
+
+.sd-toast-stack {
+  position: fixed;
+  inset: 1rem 1rem auto auto;
+  z-index: 1080;
+  display: grid;
+  gap: .75rem;
+  width: min(26rem, calc(100% - 2rem));
+}
+
+.sd-toast {
+  --toast-accent: var(--sd-teal);
+  --toast-tint: #e6f6ee;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  overflow: hidden;
+  padding: 1rem;
+  border: 1px solid var(--toast-accent);
+  border-radius: .875rem;
+  color: #172b2a;
+  background: #fff;
+  box-shadow: 0 .5rem 1.5rem rgb(14 42 40 / 12%);
+}
+.sd-toast--error { --toast-accent: var(--sd-danger); --toast-tint: #feeceb; }
+.sd-toast__icon {
+  display: grid;
+  flex: 0 0 2rem;
+  place-items: center;
+  height: 2rem;
+  border-radius: 50%;
+  font-weight: 700;
+  color: var(--toast-accent);
+  background: var(--toast-tint);
+}
+.sd-toast__content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sd-toast__content p { margin: .25rem 0 0; }
+.sd-toast .btn-close { flex-shrink: 0; }
+.sd-toast__progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--toast-accent);
+  transform-origin: left;
+}
+.sd-toast.is-visible { animation: toast-in 220ms ease-out both; }
+.sd-toast.is-visible .sd-toast__progress { animation: toast-countdown 5s linear forwards; }
+.sd-toast.is-leaving { animation: toast-out 180ms ease-in both; }
+
+@keyframes action-modal-in { from { opacity: 0; transform: translateY(.5rem) scale(.98); } }
+@keyframes action-modal-out { to { opacity: 0; transform: translateY(.5rem) scale(.98); } }
+@keyframes action-overlay-in { from { opacity: 0; } }
+@keyframes action-overlay-out { to { opacity: 0; } }
+@keyframes toast-in { from { opacity: 0; transform: translateX(1rem); } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(.5rem); } }
+@keyframes toast-countdown { to { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .action-modal[open], .action-modal[open].is-closing, .action-modal[open]::backdrop,
+  .action-modal[open].is-closing::backdrop, .sd-toast.is-visible, .sd-toast.is-leaving { animation-duration: 1ms; }
+  .sd-toast.is-visible .sd-toast__progress { animation: none; }
+}
