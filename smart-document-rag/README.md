@@ -1,6 +1,54 @@
 # Hệ thống tìm kiếm tài liệu thông minh
 
-Đồ án Flask và MySQL. Giai đoạn 1 cung cấp đăng nhập quản trị, tải lên, liệt kê, xem văn bản và xóa tài liệu PDF/TXT. MySQL lưu tên, dung lượng, loại tệp và văn bản trích xuất. Thư mục `uploads/` chứa dữ liệu mẫu để tải lên từ trình duyệt. Giai đoạn 2 thêm tìm kiếm từ khóa. Trang hỏi đáp hiện dùng truy xuất đoạn trích bằng TF-IDF.
+[SmartDoc Production](https://smartdoc-lac.vercel.app) · [Đăng nhập](https://smartdoc-lac.vercel.app/login)
+
+Ứng dụng Flask và MySQL hỗ trợ PDF có lớp văn bản, TXT UTF-8 và DOCX. Người dùng xem, tìm kiếm, tải xuống và xóa tài liệu của mình. Admin quản lý toàn kho. Hỏi đáp dùng TF-IDF để hiển thị đoạn trích. Trang tóm tắt mới cho phép chọn tài liệu. Không có API LLM.
+
+### Kiểm tra sau triển khai
+
+1. Mở domain Production từ cửa sổ riêng tư. Kiểm tra đăng nhập, đăng xuất và quyền truy cập /admin.
+2. Tạo tài liệu thử chỉ chứa văn bản giả, ghi lại SHA-256 của bản gốc. Dùng tài khoản thứ hai kiểm tra không thể xem, tải, xóa hoặc tìm thấy tài liệu.
+3. Tải lại sau khi triển khai bản mới, so sánh SHA-256 và xóa đúng tài liệu thử. Tệp đã xóa phải trả về 404. Không dùng dữ liệu cá nhân trong quy trình này.
+4. Với Preview, giữ Deployment Protection và dùng tài khoản Vercel có quyền. Chỉ cập nhật Production khi đã kiểm thử và được xác nhận.
+
+## Cập nhật SmartDoc đã liên kết
+
+Project Vercel `smartdoc` dùng WSGI `api/index.py` nhập ứng dụng từ `app.py`. `vercel.json` chuyển yêu cầu đến Flask và đóng gói templates, static. MySQL nằm trong service `accomplished-healing / production / MySQL`. Không chạy lại SQL khi cập nhật website.
+
+- `database/.env.cloud` lưu cấu hình trên máy. Tài khoản `smartdoc_app` bắt buộc SSL, chỉ có SELECT, INSERT, UPDATE, DELETE trên `railway.*`.
+- Thông tin quản trị ứng dụng lưu cục bộ trong `database/.env.smartdoc-admin`. Đưa vào trình quản lý mật khẩu cá nhân. Không đưa thông tin này vào Vercel. `database/.env.smoke` chỉ phục vụ kiểm thử tổng hợp. Các file này nằm ngoài Git và gói triển khai.
+- Cấu hình riêng cho từng môi trường Vercel gồm MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD, MYSQL_SSL_CA_PEM, MYSQL_SSL_CERT_SHA256, SECRET_KEY. Mỗi môi trường dùng SECRET_KEY riêng. Preview hiện dùng chung database Railway với cấu hình Cloud cục bộ. Giữ Deployment Protection, không chạy mã chưa tin cậy hoặc đưa dữ liệu cá nhân vào Preview. Tách database thử nghiệm trước khi sử dụng dữ liệu thật.
+- Mở PowerShell tại thư mục này và kích hoạt venv. Kiểm tra `git status -sb`, `python -m unittest discover -s tests`, `python check_railway.py` và `git check-ignore database/.env.cloud database/.env.smartdoc-admin database/.env.smoke .env .vercel/project.json`.
+- Chỉ với project hiện tại đã có bản giữ chỗ, chạy `npx --yes vercel@69.5.0 deploy --target=preview`. Kiểm tra danh sách tệp trước khi gửi. Trong đợt triển khai này chỉ đóng gói app.py, config.py, document_files.py, models.py, rag.py, api/index.py, requirements.txt, vercel.json, templates và static. Không đính kèm file cấu hình bí mật.
+- Đăng nhập Vercel để mở Preview. Kiểm tra /login, /register, /documents, /search, /chat, /summary và /admin. Dùng dữ liệu giả. Tải lại file từ deployment mới để so sánh nội dung trước khi xóa file kiểm thử. Kiểm thử tự động có thể dùng `npx --yes vercel@69.5.0 curl /login --deployment URL_PREVIEW`.
+- Sau khi chủ dự án xác nhận, kiểm tra bộ biến Production, triển khai cùng mã đã kiểm thử bằng `npx --yes vercel@69.5.0 deploy --prod`, xác minh lại URL chính và các luồng HTTP. Nếu có lỗi, chọn bản Production tốt gần nhất trong Vercel Deployments để rollback. Thao tác rollback ứng dụng không khôi phục dữ liệu MySQL.
+
+### Chi phí và giới hạn
+
+[Vercel Hobby](https://vercel.com/docs/plans/hobby) miễn phí trong hạn mức cho mục đích cá nhân, phi thương mại. [Railway](https://docs.railway.com/pricing) tính theo gói và mức tài nguyên sử dụng. Ví dụ Hobby 5 USD/tháng gồm 5 USD mức dùng, RAM 10 USD/GB/tháng, CPU 20 USD/vCPU/tháng, volume 0,15 USD/GB/tháng, egress 0,05 USD/GB. Xem Billing và Usage để biết số tiền thực tế. Bản gốc, nội dung văn bản và các đoạn trích đều chiếm dung lượng. Không có dịch vụ R2/S3 hay API LLM bổ sung.
+
+## Railway MySQL và Vercel
+
+Chạy lệnh từ thư mục `smart-document-rag`. Các mục XAMPP bên dưới chỉ dùng cho local.
+
+1. Cài phụ thuộc bằng `python -m pip install -r requirements.txt` trong môi trường ảo. Nếu chưa có `.env`, sao chép `.env.example`. Tạo SECRET_KEY ngẫu nhiên riêng cho mỗi môi trường bằng trình quản lý mật khẩu, tối thiểu 32 ký tự. Không in các biến hoặc đưa lên Git.
+2. Mặc định dùng XAMPP với `.env` khi không đặt MYSQL_PUBLIC_URL và SMARTDOC_ENV. Để chạy Railway trên máy, lưu riêng MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD, MYSQL_DATABASE trong `database/.env.cloud`. Dùng tên miền và cổng TCP Proxy ở Public Networking, bỏ giao thức và cổng khỏi MYSQL_HOST. Không dùng tên miền nội bộ hay biểu thức tham chiếu Railway. Có thể dùng một MYSQL_PUBLIC_URL đã phân giải thay cho năm biến. Lệnh dưới đây dùng PowerShell trong môi trường ảo, đọc file Cloud kể cả khi .env có cấu hình local. Lệnh kiểm tra chỉ đọc thông tin máy chủ, TLS và số bảng.
+
+   ```powershell
+   python check_railway.py
+   ```
+
+   Sau khi xác minh và import, đặt `$env:SMARTDOC_ENV = 'cloud'` trong cửa sổ PowerShell trước khi chạy Flask. Dùng `Remove-Item Env:SMARTDOC_ENV` để bỏ lựa chọn này sau khi dừng Flask. Khi chạy ngoài chế độ này, MYSQL_PUBLIC_URL trong môi trường hoặc .env cũng bật Cloud. TLS yêu cầu phiên bản từ 1.2, xác minh CA và tên máy chủ. Nếu cần CA riêng, dùng MYSQL_SSL_CA là đường dẫn tệp cục bộ hoặc MYSQL_SSL_CA_PEM là nội dung chứng chỉ CA công khai nhiều dòng. Không dùng khóa riêng. Khi xác minh lỗi, kiểm tra CA và tên miền trên chứng chỉ trước khi tiếp tục.
+   Với MySQL có chứng chỉ tự sinh, lấy ca.pem và server-cert.pem công khai từ chính service MySQL qua SSH đã xác thực. Lưu nội dung ca.pem vào MYSQL_SSL_CA_PEM và SHA-256 dạng 64 ký tự hex của server-cert.pem dưới dạng DER vào MYSQL_SSL_CERT_SHA256. Flask kiểm tra chuỗi CA và dấu vân tay trước khi gửi thông tin đăng nhập. Khi không đặt dấu vân tay, Flask xác minh tên máy chủ. Khi chứng chỉ thay đổi, lấy lại qua SSH và cập nhật cả hai biến trên Vercel trước khi triển khai lại. Không sao chép khóa riêng. Đặt SECRET_KEY riêng trong database/.env.cloud. Vercel từ chối kết nối bằng root.
+3. Chỉ sau khi chủ dự án xác nhận và kiểm tra database đích trống, chạy `database/railway.sql` trong phiên MySQL đã xác minh TLS và chọn đúng database Railway. File không tạo database, không chứa bản ghi. DDL có thể commit từng lệnh. Nếu có lỗi, kiểm tra lại trước khi chạy tiếp. Dùng SHOW TABLES và SHOW CREATE TABLE cho từng bảng. Cần 5 bảng admins, users, documents, document_chunks, document_originals với lần lượt 3, 9, 7, 4, 2 cột. Kiểm tra khóa chính, các ràng buộc UNIQUE và 3 khóa ngoại. Không xuất dữ liệu XAMPP. Nếu cần đối chiếu, trong phpMyAdmin chọn Export → Custom → Structure only, bỏ AUTO_INCREMENT hiện tại và các lệnh DROP, giữ bản xuất ngoài kho Git.
+4. Sau khi xác minh Cloud, chạy `python -m flask --app app create-admin TEN_QUAN_TRI`. Nhập mật khẩu ngẫu nhiên riêng 14–128 ký tự ở lời nhắc ẩn. Chạy `python -m flask --app app run` không bật debug. Kiểm thử bằng tài khoản giả và tệp tổng hợp. Tài khoản user chỉ xem được tài liệu của mình. Admin có quyền quản lý toàn kho.
+5. Trên Vercel chọn Root Directory `smart-document-rag`, entry point WSGI `api/index.py`. Trong Settings → Environment Variables đặt SECRET_KEY cùng năm biến MYSQL_* ở bước 2 hoặc MYSQL_PUBLIC_URL cho Production. Nên dùng tài khoản ứng dụng riêng chỉ có SELECT, INSERT, UPDATE, DELETE trên database đích. Nếu cần CA riêng, đặt MYSQL_SSL_CA_PEM. Vercel đọc biến môi trường trực tiếp. Dùng database và khóa riêng nếu bật Preview. Không dùng đường dẫn CA của Windows trên Vercel. Cần chuỗi chứng chỉ được runtime tin cậy. Chỉ deploy sau khi xác nhận. Kiểm tra build logs, kích thước function, cookie Secure, CSS/JS, đăng nhập và tải lại tệp sau cold start.
+6. [Giới hạn Vercel](https://vercel.com/docs/functions/limitations) gồm 500 MB cho Python chưa nén, 4,5 MB cho mỗi request hoặc response. Với Fluid Compute Hobby có 2 GB RAM và tối đa 300 giây. Cloud nên gửi tối đa 4 MiB tổng mỗi lượt. Trang danh sách, nội dung dài và TF-IDF trên toàn kho cần kiểm thử tải. Kiểm tra max_allowed_packet và dung lượng Railway trước khi dùng thật.
+7. Local lưu bản gốc ở instance/originals. Cloud lưu MEDIUMBLOB trong document_originals cùng giao dịch với nội dung và đoạn trích, tự xóa theo khóa ngoại. Dung lượng và lưu lượng có thể phát sinh phí. Khi kho lớn, cân nhắc bucket riêng tư Cloudflare R2/S3, URL ký ngắn hạn sau khi kiểm tra chủ sở hữu và dọn object khi xóa. Cần phê duyệt trước khi tạo dịch vụ.
+
+### Kiểm thử
+
+Chạy `python -m unittest discover -s tests`. Trên Windows có XAMPP tại C:/xampp, chạy thêm `python -m tests.smoke_mariadb` với Python trong venv. Script khởi tạo MariaDB tạm trên loopback với dữ liệu giả. Chạy trên máy tin cậy. Chat trả về đoạn trích TF-IDF. Trang tóm tắt chỉ hỗ trợ chọn tài liệu.
 
 ## Import cơ sở dữ liệu bằng phpMyAdmin
 

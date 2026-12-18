@@ -41,7 +41,7 @@
       <label class="btn btn-outline-primary" for="document">Chọn tệp</label>
       <input class="file-input" id="document" type="file" name="document" accept=".pdf,.docx,.txt"
              aria-describedby="file-help" multiple required>
-      <p id="file-help" class="text-secondary my-2">PDF có lớp văn bản, Word DOCX hoặc TXT UTF-8. Tối đa {{ config.MAX_UPLOAD_FILES }} tệp mỗi lượt, 10 MB mỗi tệp.</p>
+      <p id="file-help" class="text-secondary my-2">PDF có lớp văn bản, Word DOCX hoặc TXT UTF-8. Tối đa {{ config.MAX_UPLOAD_FILES }} tệp mỗi lượt, {{ config.MAX_UPLOAD_BYTES // 1048576 }} MB mỗi tệp.{% if config.CLOUD %} Tổng tối đa 4 MB mỗi lượt.{% endif %}</p>
       <ul class="sd-upload-queue list-unstyled mb-0" data-file-list
           {% for kind in ['pdf', 'docx', 'txt', 'default'] %}data-icon-{{ kind }}="{{ file_icon_url(kind) }}" {% endfor %}></ul>
     </div>

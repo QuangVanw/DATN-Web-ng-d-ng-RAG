@@ -1,9 +1,6 @@
 import re
 from heapq import nlargest
 
-from sklearn.feature_extraction.text import TfidfVectorizer, strip_accents_unicode
-from sklearn.metrics.pairwise import cosine_similarity
-
 
 QUESTION_LIMIT = 500
 MIN_SIMILARITY = 0.18
@@ -14,6 +11,8 @@ STOP_WORDS = [
 
 
 def normalize_vietnamese(text):
+    from sklearn.feature_extraction.text import strip_accents_unicode
+
     return strip_accents_unicode(text.casefold().replace("đ", "d"))
 
 
@@ -50,6 +49,9 @@ def make_chunks(content, pages=None):
 def retrieve(question, chunks, *, ngram_range=(1, 2)):
     if not chunks:
         return []
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
     # Vietnamese spaces separate syllables. Adjacent pairs help preserve compounds.
     vectorizer = TfidfVectorizer(
         preprocessor=normalize_vietnamese,
@@ -59,6 +61,11 @@ def retrieve(question, chunks, *, ngram_range=(1, 2)):
     )
     analyze = vectorizer.build_analyzer()
     if not analyze(question):
+        return []
+    # Delay database access until the question contains searchable tokens.
+    if not isinstance(chunks, (tuple, list)):
+        chunks = list(chunks)
+    if not chunks:
         return []
     try:
         vectors = vectorizer.fit_transform(chunk["content"] for chunk in chunks)

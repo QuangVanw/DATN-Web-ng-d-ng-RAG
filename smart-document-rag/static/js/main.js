@@ -320,6 +320,15 @@ if (documentManager) {
     return value.toLocaleLowerCase("vi").normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
   }
 
+  const itemNames = new WeakMap();
+  for (const item of list.children) {
+    const name = item.querySelector(".sd-library__name").textContent;
+    itemNames.set(item, { name, normalized: normalize(name) });
+  }
+  const stats = documentManager.querySelectorAll("[data-document-stat]");
+  const pageLabel = pages.querySelector("[data-document-page]");
+  let previousTotal = -1;
+
   function closeMenu(focus = false) {
     if (!openMenu) return;
     openMenu.setAttribute("aria-expanded", "false");
@@ -334,11 +343,11 @@ if (documentManager) {
     const ranked = items.filter(item => {
       const { kind } = item.dataset;
       return (!filter.value || kind === filter.value) &&
-        normalize(item.querySelector(".sd-library__name").textContent).includes(query);
+        itemNames.get(item).normalized.includes(query);
     });
     ranked.sort((a, b) => {
       if (sort.value === "name") {
-        return names.compare(a.querySelector(".sd-library__name").textContent, b.querySelector(".sd-library__name").textContent);
+        return names.compare(itemNames.get(a).name, itemNames.get(b).name);
       }
       if (sort.value === "size") return Number(b.dataset.bytes) - Number(a.dataset.bytes);
       const { date: leftDate, id: leftId } = a.dataset;
@@ -356,15 +365,20 @@ if (documentManager) {
       item.style.setProperty("--document-delay", Math.min(index, 7) * 24 + "ms");
       list.append(item);
     });
-    for (const stat of documentManager.querySelectorAll("[data-document-stat]")) {
-      const type = stat.dataset.documentStat;
-      stat.textContent = type === "all" ? items.length : items.filter(item => item.dataset.kind === type).length;
+    if (items.length !== previousTotal) {
+      const totals = { all: items.length };
+      for (const item of items) {
+        const kind = item.dataset.kind;
+        totals[kind] = (totals[kind] || 0) + 1;
+      }
+      for (const stat of stats) stat.textContent = totals[stat.dataset.documentStat] || 0;
+      previousTotal = items.length;
     }
     count.textContent = ranked.length + " kết quả";
     empty.hidden = items.length > 0;
     noResults.hidden = items.length === 0 || ranked.length > 0;
     pages.hidden = lastPage === 1;
-    pages.querySelector("[data-document-page]").textContent = "Trang " + page + " / " + lastPage;
+    pageLabel.textContent = "Trang " + page + " / " + lastPage;
     prev.disabled = page === 1;
     next.disabled = page === lastPage;
   }

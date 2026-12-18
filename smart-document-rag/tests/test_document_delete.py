@@ -10,7 +10,7 @@ from app import create_app
 
 class DocumentDeleteTest(unittest.TestCase):
     def setUp(self):
-        app = create_app({"TESTING": True, "SECRET_KEY": "test"})
+        app = create_app({"TESTING": True, "CLOUD": False, "SECRET_KEY": "test"})
         self.client = app.test_client()
         self.account = {"id": 3, "role": "user", "username": "tester", "fullname": "Tester"}
         self.filename = 'A <"test">.pdf'

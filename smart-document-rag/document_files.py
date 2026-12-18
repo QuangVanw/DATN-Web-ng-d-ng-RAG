@@ -96,7 +96,7 @@ def extract_document(upload, size_limit):
 
     data = upload.stream.read(size_limit + 1)
     if len(data) > size_limit:
-        raise ValueError("Tệp vượt quá giới hạn 10 MB.")
+        raise ValueError(f"Tệp vượt quá giới hạn {size_limit // 1048576} MB.")
 
     extracted = readers[file_type](data)
     pages = extracted if file_type == "pdf" else None

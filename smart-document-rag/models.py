@@ -5,6 +5,8 @@ from flask import current_app, g
 def connection():
     if "mysql" not in g:
         config = current_app.config
+        if not all(config[key] for key in ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_USER", "MYSQL_DATABASE")):
+            raise RuntimeError("Missing MySQL settings. Check .env against .env.example.")
         g.mysql = pymysql.connect(
             host=config["MYSQL_HOST"],
             port=config["MYSQL_PORT"],
@@ -13,6 +15,8 @@ def connection():
             database=config["MYSQL_DATABASE"],
             charset="utf8mb4",
             cursorclass=pymysql.cursors.DictCursor,
+            connect_timeout=8, read_timeout=30, write_timeout=30,
+            **config["MYSQL_TLS"],
             autocommit=True,
         )
     return g.mysql
@@ -45,33 +49,48 @@ def create_admin(username, password_hash):
         )
 
 
-def list_documents(account, *, own=False, limit=None):
-    scope, params = _document_scope(account, own=own)
-    limit_clause = ""
-    if limit is not None:
-        limit_clause = " LIMIT %s"
-        params = (*params, limit)
+def list_documents(account, *, names_only=False):
+    scope, params = _document_scope(account)
+    columns = "d.id, d.filename"
+    if not names_only:
+        columns += ", d.file_type, d.size_bytes, d.created_at"
     with connection().cursor() as cursor:
         cursor.execute(
-            f"""SELECT d.id, d.filename, d.file_type, d.size_bytes, d.created_at
-                FROM documents AS d WHERE {scope} ORDER BY d.id DESC""" + limit_clause,
+            f"SELECT {columns} FROM documents AS d WHERE {scope} ORDER BY d.id DESC",
             params,
         )
         return cursor.fetchall()
 
 
-def count_documents(account, *, own=False):
-    scope, params = _document_scope(account, own=own)
+def dashboard_documents(account):
+    """Use the same owner scope for the total and the five most recent rows."""
+    scope, params = _document_scope(account, own=True)
+    with connection().cursor() as cursor:
+        cursor.execute(
+            f"""SELECT d.id, d.filename, d.file_type, d.size_bytes, d.created_at,
+                       (SELECT COUNT(*) FROM documents AS d WHERE {scope}) AS total
+                FROM documents AS d WHERE {scope} ORDER BY d.id DESC LIMIT 5""",
+            params + params,
+        )
+        recent = cursor.fetchall()
+        return recent, recent[0]["total"] if recent else 0
+
+
+def count_documents(account):
+    scope, params = _document_scope(account)
     with connection().cursor() as cursor:
         cursor.execute(f"SELECT COUNT(*) AS total FROM documents AS d WHERE {scope}", params)
         return cursor.fetchone()["total"]
 
 
-
 def find_document(document_id, account):
     scope, params = _document_scope(account)
     with connection().cursor() as cursor:
-        cursor.execute(f"SELECT d.* FROM documents AS d WHERE d.id = %s AND {scope}", (document_id, *params))
+        cursor.execute(
+            f"""SELECT d.id, d.filename, d.file_type, d.size_bytes, d.created_at, d.content
+                FROM documents AS d WHERE d.id = %s AND {scope}""",
+            (document_id, *params),
+        )
         return cursor.fetchone()
 
 
@@ -114,7 +133,7 @@ def delete_document(document_id, account):
                 db.rollback()
                 return None
         db.commit()
-    except pymysql.MySQLError:
+    except Exception:
         db.rollback()
         raise
     return document["filename"]
@@ -143,6 +162,8 @@ def search_documents(keyword, account):
 
 
 def supports_chunk_pages():
+    if current_app.config["CLOUD"]:
+        return True
     if "supports_chunk_pages" not in g:
         with connection().cursor() as cursor:
             cursor.execute("SHOW COLUMNS FROM document_chunks LIKE 'page_number'")
@@ -183,8 +204,9 @@ def retrieval_rows(account):
         return cursor.fetchall()
 
 
-
 def supports_docx():
+    if current_app.config["CLOUD"]:
+        return True
     with connection().cursor() as cursor:
         cursor.execute("SHOW COLUMNS FROM documents LIKE 'file_type'")
         column = cursor.fetchone()
@@ -204,11 +226,17 @@ ACCOUNT_COLUMNS = "id, username, fullname, role, search_count, chat_count"
 
 
 def accounts_ready():
+    # The provisioned cloud schema always has users. Never fall back to legacy
+    # administrator authentication if its schema is missing or inaccessible.
+    if current_app.config["CLOUD"]:
+        return True
     if "accounts_ready" not in g:
         with connection().cursor() as cursor:
             try:
-                cursor.execute("SELECT fullname, search_count, chat_count FROM users LIMIT 0")
-                cursor.execute("SELECT user_id FROM documents LIMIT 0")
+                cursor.execute(
+                    "SELECT u.fullname, u.search_count, u.chat_count, d.user_id "
+                    "FROM users u CROSS JOIN documents d LIMIT 0"
+                )
             except pymysql.MySQLError as error:
                 if error.args[0] not in (1054, 1146):
                     raise
@@ -261,3 +289,25 @@ def _document_scope(account, *, own=False):
     if account["role"] == "admin" and (not own or account.get("legacy")):
         return "1 = 1", ()
     return "d.user_id = %s", (account["id"],)
+
+
+def save_original(document_id, data):
+    with connection().cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO document_originals (document_id, file_data) VALUES (%s, %s)",
+            (document_id, data),
+        )
+
+
+def download_record(document_id, account):
+    """Fetch only the original bytes, or extracted text for older uploads."""
+    scope, params = _document_scope(account)
+    with connection().cursor() as cursor:
+        cursor.execute(
+            f"""SELECT d.filename, o.file_data,
+                       CASE WHEN o.document_id IS NULL THEN d.content END AS content
+                FROM documents d LEFT JOIN document_originals o ON o.document_id = d.id
+                WHERE d.id = %s AND {scope}""",
+            (document_id, *params),
+        )
+        return cursor.fetchone()

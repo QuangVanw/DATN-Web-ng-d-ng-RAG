@@ -1,0 +1,106 @@
+{
+  "documents": [
+    {
+      "filename": "0.txt",
+      "content": "Cơ sở dữ liệu quan hệ"
+    },
+    {
+      "filename": "1.txt",
+      "content": "Học máy phân loại văn bản"
+    },
+    {
+      "filename": "2.txt",
+      "content": "Năng lượng mặt trời"
+    },
+    {
+      "filename": "3.txt",
+      "content": "Sinh thái rừng ngập mặn"
+    },
+    {
+      "filename": "4.txt",
+      "content": "Giao thông đường bộ"
+    },
+    {
+      "filename": "5.txt",
+      "content": "Quản lý tài chính"
+    },
+    {
+      "filename": "6.txt",
+      "content": "Kiến trúc mạng nơ ron"
+    },
+    {
+      "filename": "7.txt",
+      "content": "Thư viện điện tử"
+    },
+    {
+      "filename": "8.txt",
+      "content": "Chăm sóc cây xanh"
+    },
+    {
+      "filename": "9.txt",
+      "content": "Bảo tồn di sản"
+    }
+  ],
+  "questions": [
+    {
+      "question": "Cơ sở dữ liệu quan hệ",
+      "expected": "0.txt"
+    },
+    {
+      "question": "Học máy phân loại văn bản",
+      "expected": "1.txt"
+    },
+    {
+      "question": "Năng lượng mặt trời",
+      "expected": "2.txt"
+    },
+    {
+      "question": "Sinh thái rừng ngập mặn",
+      "expected": "3.txt"
+    },
+    {
+      "question": "Giao thông đường bộ",
+      "expected": "4.txt"
+    },
+    {
+      "question": "Quản lý tài chính",
+      "expected": "5.txt"
+    },
+    {
+      "question": "Kiến trúc mạng nơ ron",
+      "expected": "6.txt"
+    },
+    {
+      "question": "Thư viện điện tử",
+      "expected": "7.txt"
+    },
+    {
+      "question": "Chăm sóc cây xanh",
+      "expected": "8.txt"
+    },
+    {
+      "question": "Bảo tồn di sản",
+      "expected": "9.txt"
+    },
+    {
+      "question": "co so du lieu",
+      "expected": "0.txt"
+    },
+    {
+      "question": "Phân loại văn bản",
+      "expected": "1.txt"
+    },
+    {
+      "question": "mặt trời",
+      "expected": "2.txt"
+    },
+    {
+      "question": "rừng ngập mặn",
+      "expected": "3.txt"
+    },
+    {
+      "question": "thiên hà xoắn ốc",
+      "expected": null
+    }
+  ]
+}

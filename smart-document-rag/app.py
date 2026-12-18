@@ -2,7 +2,7 @@ import hmac
 import re
 import secrets
 from datetime import datetime
-from functools import wraps
+from functools import lru_cache, wraps
 from io import BytesIO
 from pathlib import Path
 
@@ -46,16 +46,38 @@ def registration_error(fields, password, confirmation):
     return None
 
 
+def retrieval_chunks(account):
+    for row in models.retrieval_rows(account):
+        if row["chunk_index"] is not None:
+            yield row
+        else:
+            for chunk in rag.make_chunks(row["content"]):
+                yield {**row, **chunk}
+
 
 def create_app(test_config=None):
     app = Flask(__name__)
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)
+    if app.config["CLOUD"] and len(app.secret_key or "") < 32:
+        raise RuntimeError("Cloud requires SECRET_KEY >= 32 characters")
     if not app.secret_key:
         raise RuntimeError("Hãy đặt SECRET_KEY trong tệp .env.")
 
     app.teardown_appcontext(models.close_connection)
+
+    @app.after_request
+    def response_cache(response):
+        if request.endpoint == "static":
+            if "v" in request.args and response.status_code == 200:
+                response.cache_control.no_cache = None
+                response.cache_control.public = True
+                response.cache_control.max_age = 86400
+        else:
+            response.cache_control.private = True
+            response.cache_control.no_store = True
+        return response
 
     @app.template_filter("document_date")
     def document_date(value, pattern="%d/%m/%Y"):
@@ -73,8 +95,8 @@ def create_app(test_config=None):
         username = username.strip()
         if not username or len(username) > 80:
             raise click.ClickException("Tên đăng nhập phải có từ 1 đến 80 ký tự.")
-        if len(password) < 8:
-            raise click.ClickException("Mật khẩu phải có ít nhất 8 ký tự.")
+        if not 14 <= len(password) <= 128:
+            raise click.ClickException("Mật khẩu phải có từ 14 đến 128 ký tự.")
         try:
             models.create_admin(username, generate_password_hash(password))
         except IntegrityError as error:
@@ -85,6 +107,8 @@ def create_app(test_config=None):
     def form_token():
         if "csrf_token" not in session:
             session["csrf_token"] = secrets.token_urlsafe(32)
+
+        @lru_cache(maxsize=32)
         def asset_url(filename):
             version = Path(app.static_folder, filename).stat().st_mtime_ns
             return url_for("static", filename=filename, v=version)
@@ -105,7 +129,6 @@ def create_app(test_config=None):
                 return
         session.clear()
 
-
     def document_delete_response(message, status=200, *, removed=False):
         error = status != 200
         if request.accept_mimetypes.best == "application/json":
@@ -118,7 +141,7 @@ def create_app(test_config=None):
     @app.before_request
     def verify_form_token():
         if request.endpoint == "upload_document":
-            request.max_content_length = (
+            request.max_content_length = 4_400_000 if app.config["CLOUD"] else (
                 app.config["MAX_UPLOAD_BYTES"] * app.config["MAX_UPLOAD_FILES"] + 1024 * 1024
             )
         if request.method == "POST":
@@ -130,6 +153,11 @@ def create_app(test_config=None):
                         "Phiên biểu mẫu đã hết hạn. Hãy mở lại tài liệu và thử lại.", 400,
                     )
                 abort(400, "Biểu mẫu đã hết hạn hoặc không hợp lệ. Hãy tải lại trang.")
+
+    @app.errorhandler(MySQLError)
+    def database_unavailable(error):
+        app.logger.error("Database error (%s)", type(error).__name__)
+        return render_template("error.html", message="Không thể truy cập dữ liệu. Vui lòng thử lại sau."), 503
 
     @app.errorhandler(400)
     @app.errorhandler(403)
@@ -214,7 +242,6 @@ def create_app(test_config=None):
         status = 503 if request.method == "POST" else 200
         return render_template("register.html", ready=ready, fields=fields), status
 
-
     @app.post("/logout")
     @login_required
     def logout():
@@ -224,10 +251,10 @@ def create_app(test_config=None):
     @app.get("/")
     @login_required
     def index():
-        recent = models.list_documents(g.account, own=True, limit=5)
+        recent, total = models.dashboard_documents(g.account)
         template = "user_dashboard.html" if g.account["role"] == "user" else "index.html"
         return render_template(
-            template, document_count=models.count_documents(g.account, own=True), recent=recent,
+            template, document_count=total, recent=recent,
         )
 
     @app.get("/documents")
@@ -250,7 +277,6 @@ def create_app(test_config=None):
             "search.html", keyword=keyword, results=matches[:50], has_more=len(matches) > 50
         )
 
-
     @app.route("/chat", methods=["GET", "POST"])
     @login_required
     def chat():
@@ -262,16 +288,7 @@ def create_app(test_config=None):
                 error = f"Hãy nhập câu hỏi từ 1 đến {rag.QUESTION_LIMIT} ký tự."
                 status = 400
             else:
-                chunks = []
-                for row in models.retrieval_rows(g.account):
-                    if row["chunk_index"] is not None:
-                        chunks.append(row)
-                    else:
-                        chunks.extend(
-                            {**row, **chunk} for chunk in rag.make_chunks(row["content"])
-                        )
-
-                passages = rag.retrieve(question, chunks)
+                passages = rag.retrieve(question, retrieval_chunks(g.account))
                 models.record_activity(g.account, chat=True)
 
         return render_template(
@@ -279,24 +296,26 @@ def create_app(test_config=None):
             passages=passages, error=error,
         ), status
 
-
     def original_path(document_id):
         return Path(app.instance_path, "originals", str(document_id))
 
     def store_document(document):
         filename, file_type, size, content, data, pages = document
-        chunks = list(rag.make_chunks(content, pages))
+        chunks = rag.make_chunks(content, pages)
         db = models.connection()
         db.begin()
         path = None
         try:
             document_id = models.create_document(filename, file_type, size, content, g.account)
             models.insert_chunks(document_id, chunks)
-            destination = original_path(document_id)
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            with destination.open("xb") as original:
-                path = destination
-                original.write(data)
+            if app.config["CLOUD"]:
+                models.save_original(document_id, data)
+            else:
+                destination = original_path(document_id)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                with destination.open("xb") as original:
+                    path = destination
+                    original.write(data)
             db.commit()
         except Exception:
             db.rollback()
@@ -339,7 +358,7 @@ def create_app(test_config=None):
             except ValueError as error:
                 result["error"] = str(error)
             except (MySQLError, OSError):
-                app.logger.exception("Could not save uploaded document")
+                app.logger.error("Could not save uploaded document")
                 result["error"] = "Hệ thống chưa lưu được tệp. Hãy thử lại sau."
             results.append(result)
 
@@ -348,12 +367,19 @@ def create_app(test_config=None):
     @app.get("/documents/<int:document_id>/download")
     @login_required
     def download_document(document_id):
-        document = models.find_document(document_id, g.account)
+        cloud = app.config["CLOUD"]
+        lookup = models.download_record if cloud else models.find_document
+        document = lookup(document_id, g.account)
         if document is None:
             abort(404)
-        path = original_path(document_id)
-        if path.is_file():
-            return send_file(path, as_attachment=True, download_name=document["filename"])
+        if cloud:
+            if document["file_data"] is not None:
+                return send_file(BytesIO(document["file_data"]), as_attachment=True,
+                                 download_name=document["filename"])
+        else:
+            path = original_path(document_id)
+            if path.is_file():
+                return send_file(path, as_attachment=True, download_name=document["filename"])
         return send_file(
             BytesIO(document["content"].encode("utf-8")),
             mimetype="text/plain", as_attachment=True,
@@ -363,7 +389,7 @@ def create_app(test_config=None):
     @app.get("/summary")
     @login_required
     def summary():
-        documents = models.list_documents(g.account)
+        documents = models.list_documents(g.account, names_only=True)
         selected = request.args.get("document_id", type=int)
         return render_template(
             "summary.html", documents=documents, selected=selected,
@@ -377,7 +403,6 @@ def create_app(test_config=None):
         return render_template(
             "admin.html", admins=models.list_admins(), document_count=models.count_documents(g.account)
         )
-
 
     @app.get("/documents/<int:document_id>")
     @login_required
@@ -403,7 +428,8 @@ def create_app(test_config=None):
             )
 
         try:
-            original_path(document_id).unlink(missing_ok=True)
+            if not app.config["CLOUD"]:
+                original_path(document_id).unlink(missing_ok=True)
         except OSError:
             app.logger.exception("Could not remove original document %s", document_id)
             return document_delete_response(
